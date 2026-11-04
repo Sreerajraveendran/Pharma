@@ -2,6 +2,10 @@ name: Lab control
 
 # Start the AWS lab before studying and stop it afterwards. EventBridge Scheduler also stops
 # everything nightly, which matters because AWS restarts a stopped RDS instance after 7 days.
+#
+# Network: the app EC2 sits in a private subnet and reaches the internet through the NAT EC2.
+# CloudFront reaches the app through the ALB, which is created by hand for each session
+# (docs/aws-console-private-network.md, Part I) because it is billed for every hour it exists.
 on:
   workflow_dispatch:
     inputs:
@@ -22,9 +26,11 @@ concurrency:
 env:
   AWS_REGION: ${{ vars.AWS_REGION }}
   EC2_ID: ${{ secrets.EC2_INSTANCE_ID }}
+  NAT_ID: ${{ secrets.NAT_INSTANCE_ID }}
   RDS_ID: ${{ vars.RDS_INSTANCE_ID }}
   CF_ID: ${{ secrets.CF_DISTRIBUTION_ID }}
   CF_ORIGIN: ${{ vars.CF_API_ORIGIN_ID }}
+  ALB_NAME: pharmacore-alb
 
 jobs:
   start:
@@ -50,21 +56,40 @@ jobs:
           aws rds wait db-instance-available --db-instance-identifier "$RDS_ID"
           echo "RDS is available"
 
-      - name: Start EC2
-        id: ec2
+      # The app EC2 has no public IP; it needs the NAT for SSM, ECR and dnf, so the NAT goes first
+      - name: Start the NAT EC2
+        run: |
+          aws ec2 start-instances --instance-ids "$NAT_ID" >/dev/null
+          aws ec2 wait instance-running --instance-ids "$NAT_ID"
+          aws ec2 wait instance-status-ok --instance-ids "$NAT_ID"
+          echo "NAT EC2 is running"
+
+      - name: Start the app EC2
         run: |
           aws ec2 start-instances --instance-ids "$EC2_ID" >/dev/null
           aws ec2 wait instance-running --instance-ids "$EC2_ID"
           aws ec2 wait instance-status-ok --instance-ids "$EC2_ID"
-          DNS=$(aws ec2 describe-instances --instance-ids "$EC2_ID" \
-            --query 'Reservations[0].Instances[0].PublicDnsName' --output text)
-          echo "EC2 public DNS: $DNS"
+          echo "App EC2 is running"
+
+      # The ALB gets a new DNS name every time it is recreated
+      - name: Find the ALB
+        id: alb
+        run: |
+          DNS=$(aws elbv2 describe-load-balancers --names "$ALB_NAME" \
+            --query 'LoadBalancers[0].DNSName' --output text 2>/dev/null || true)
+          if [ -z "$DNS" ] || [ "$DNS" = "None" ]; then
+            echo "::warning::ALB '$ALB_NAME' not found. Create it (docs/aws-console-private-network.md, Part I) and run start again; the API is unreachable through CloudFront until then."
+            echo "dns=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          aws elbv2 wait load-balancer-available --names "$ALB_NAME"
+          echo "ALB DNS: $DNS"
           echo "dns=$DNS" >> "$GITHUB_OUTPUT"
 
-      # No Elastic IP (it is billed while stopped), so the public DNS changes on every start
-      - name: Point CloudFront /api/* at the new EC2 address
+      - name: Point CloudFront /api/* at the ALB
+        if: steps.alb.outputs.dns != ''
         run: |
-          DNS="${{ steps.ec2.outputs.dns }}"
+          DNS="${{ steps.alb.outputs.dns }}"
           aws cloudfront get-distribution-config --id "$CF_ID" > cf.json
           CURRENT=$(jq -r --arg id "$CF_ORIGIN" \
             '.DistributionConfig.Origins.Items[] | select(.Id == $id) | .DomainName' cf.json)
@@ -91,9 +116,10 @@ jobs:
           bash deploy/ship.sh "$EC2_ID" "${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}" latest "$AWS_REGION"
 
       - name: Smoke test through CloudFront
+        if: steps.alb.outputs.dns != ''
         run: |
           DOMAIN=$(aws cloudfront get-distribution --id "$CF_ID" --query Distribution.DomainName --output text)
-          # Needs a login, so 401 means CloudFront -> nginx -> API -> RDS is all wired up
+          # Needs a login, so 401 means CloudFront -> ALB -> nginx -> API -> RDS is all wired up
           for _ in $(seq 1 30); do
             CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/api/settings/status" || true)
             echo "GET /api/settings/status -> $CODE"
@@ -105,7 +131,16 @@ jobs:
             echo "### Lab is running"
             echo "App: https://$DOMAIN/"
             echo ""
-            echo "Run **Lab control → stop** when you finish. The nightly schedule stops it otherwise."
+            echo "Run **Lab control → stop** when you finish, then **delete the ALB** (it is billed hourly)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary without an ALB
+        if: steps.alb.outputs.dns == ''
+        run: |
+          {
+            echo "### Lab is running, but there is no ALB"
+            echo "RDS, the NAT EC2 and the app EC2 are up and the latest image is deployed."
+            echo "Create the ALB (docs/aws-console-private-network.md, Part I), then run **Lab control → start** again to point CloudFront at it."
           } >> "$GITHUB_STEP_SUMMARY"
 
   stop:
@@ -119,7 +154,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
       - name: Stop EC2 and RDS
         run: |
-          aws ec2 stop-instances --instance-ids "$EC2_ID" >/dev/null
+          aws ec2 stop-instances --instance-ids "$EC2_ID" "$NAT_ID" >/dev/null
           STATUS=$(aws rds describe-db-instances --db-instance-identifier "$RDS_ID" \
             --query 'DBInstances[0].DBInstanceStatus' --output text)
           if [ "$STATUS" = "available" ]; then
@@ -127,9 +162,22 @@ jobs:
           else
             echo "RDS is $STATUS, not stopping it"
           fi
-          aws ec2 wait instance-stopped --instance-ids "$EC2_ID"
+          aws ec2 wait instance-stopped --instance-ids "$EC2_ID" "$NAT_ID"
           {
             echo "### Lab stopped"
-            echo "EC2 is stopped; RDS was $STATUS and is now stopping."
-            echo "Only storage is billed now (about \$3/month)."
+            echo "The app and NAT EC2s are stopped; RDS was $STATUS and is now stopping."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Stopping EC2 does not stop ALB charges
+      - name: Check for a leftover ALB
+        run: |
+          DNS=$(aws elbv2 describe-load-balancers --names "$ALB_NAME" \
+            --query 'LoadBalancers[0].DNSName' --output text 2>/dev/null || true)
+          if [ -n "$DNS" ] && [ "$DNS" != "None" ]; then
+            echo "::warning::ALB '$ALB_NAME' still exists and costs about \$0.80/day. Delete it: EC2 → Load balancers → $ALB_NAME → Actions → Delete."
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "⚠️ **The ALB still exists. Delete it in the console**, because it is billed every hour." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No ALB found"
+            echo "Only storage is billed now (about \$4/month)." >> "$GITHUB_STEP_SUMMARY"
+          fi
