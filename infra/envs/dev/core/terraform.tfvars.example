@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (gitignored) and fill in real values
+alert_email = "you@example.com"
+
+app_settings = {
+  ALLOW_DEMO_RESET        = "false"
+  ALLOW_SELF_REGISTRATION = "false"
+  BOOTSTRAP_ADMIN_EMAIL   = "admin@example.com"
+  BOOTSTRAP_ADMIN_NAME    = "Admin"
+  CLOUDWATCH_LOGS         = "true"
+  COOKIE_SECURE           = "true"
+  DB_POOL_SIZE            = "5"
+  ENABLE_DOCS             = "false"
+  ENVIRONMENT             = "production"
+  SEED_DEMO_DATA          = "false"
+}

@@ -5,3 +5,16 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
+
+# Terraform: state and local settings contain account details and secrets
+infra/**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/**/terraform.tfvars
+infra/**/backend.hcl
+# Temporary files from importing existing resources (they contain real IDs)
+infra/**/generated*
+infra/**/imports_now.tf
+# Local state of the bootstrap stack and the examples
+infra/**/.terraform.tfstate.lock.info

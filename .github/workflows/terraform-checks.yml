@@ -1,0 +1,85 @@
+name: Terraform checks
+
+# Static checks for everything under infra/: they need no AWS credentials and change nothing.
+#   fmt      - code is formatted the standard way
+#   validate - every stack (and the modules it calls) is valid HCL with correct references
+#   tflint   - common mistakes: unused variables, missing types, deprecated syntax
+#   checkov  - security and best-practice scan (report only for now; see the step below)
+# A `terraform plan` on pull requests needs a read-only AWS role and is added separately.
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/terraform-checks.yml"]
+  pull_request:
+    paths: ["infra/**", ".github/workflows/terraform-checks.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.1
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra
+
+  validate:
+    name: Validate ${{ matrix.stack }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        stack:
+          - infra/envs/dev/core
+          - infra/envs/dev/alb
+          - infra/bootstrap
+          - infra/examples/s3-bucket-basics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.1
+      # -backend=false: download providers and modules without touching the S3 state
+      - name: terraform init
+        working-directory: ${{ matrix.stack }}
+        run: terraform init -backend=false
+      - name: terraform validate
+        working-directory: ${{ matrix.stack }}
+        run: terraform validate
+
+  tflint:
+    name: TFLint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+      - name: tflint
+        working-directory: infra
+        run: |
+          tflint --init
+          tflint --recursive --config "$(pwd)/.tflint.hcl" --format compact
+
+  checkov:
+    name: Security scan (Checkov)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # soft_fail: findings are listed in the log but don't fail the build yet. Review them,
+      # fix or skip each one (with a reason), then remove soft_fail so new issues block merges.
+      - uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra
+          framework: terraform
+          quiet: true
+          soft_fail: true
+          download_external_modules: false
