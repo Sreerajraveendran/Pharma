@@ -1,0 +1,9 @@
+---
+# ansible-galaxy collection install -r requirements.yml
+collections:
+  - name: amazon.aws # aws_ec2 inventory + aws_ssm connection
+    version: ">=12.0.0,<13.0.0"
+  - name: community.docker # docker_compose_v2
+    version: ">=4.0.0,<6.0.0"
+  - name: ansible.posix # sysctl, mount
+    version: ">=2.0.0,<3.0.0"

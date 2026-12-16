@@ -78,7 +78,12 @@ resource "aws_instance" "nat" {
     volume_type = "gp3"
   }
 
-  tags = { Name = "${var.name}-nat" }
+  # Project + Role let Ansible's dynamic inventory find this instance (group role_nat)
+  tags = {
+    Name    = "${var.name}-nat"
+    Project = var.name
+    Role    = "nat"
+  }
 
   lifecycle {
     # A new AMI or an edited script must never replace a running instance

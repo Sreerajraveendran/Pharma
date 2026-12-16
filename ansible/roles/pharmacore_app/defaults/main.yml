@@ -1,0 +1,21 @@
+---
+# Image tag to deploy; CI passes the git SHA with -e pharmacore_app_image_tag=<sha>
+pharmacore_app_image_tag: latest
+pharmacore_app_ecr_repository: pharmacore-api
+
+pharmacore_app_dir: /opt/pharmacore
+pharmacore_app_ssm_prefix: /pharmacore/prod
+pharmacore_app_aws_region: "{{ aws_region | default('eu-north-1') }}"
+
+# Source of the compose files and nginx config: deploy/ in this repo, shared with deploy/ship.sh
+# until that script is retired (then they move into this role's files/ folder)
+pharmacore_app_source_dir: "{{ playbook_dir }}/../../deploy"
+pharmacore_app_config_files:
+  - docker-compose.prod.yml
+  - docker-compose.cloudwatch.yml
+  - nginx-api.conf
+
+# Health check: the API runs the Alembic migrations before it starts listening
+pharmacore_app_health_url: http://127.0.0.1:8000/
+pharmacore_app_health_retries: 60
+pharmacore_app_health_delay: 5

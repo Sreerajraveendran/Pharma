@@ -94,7 +94,12 @@ resource "aws_instance" "app" {
     volume_type = "gp3"
   }
 
-  tags = { Name = "${var.name}-api-private" }
+  # Project + Role let Ansible's dynamic inventory find this instance (group role_app)
+  tags = {
+    Name    = "${var.name}-api-private"
+    Project = var.name
+    Role    = "app"
+  }
 
   lifecycle {
     ignore_changes = [ami, user_data, user_data_replace_on_change]

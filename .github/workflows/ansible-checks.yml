@@ -1,0 +1,47 @@
+name: Ansible checks
+
+# Static checks for everything under ansible/: they need no AWS credentials and change nothing.
+#   yamllint     - YAML style and syntax
+#   syntax-check - playbooks and roles parse, every module/role referenced exists
+#   ansible-lint - best practices (production profile): FQCN, idempotency, no_log, permissions
+on:
+  push:
+    branches: [main]
+    paths: ["ansible/**", ".github/workflows/ansible-checks.yml"]
+  pull_request:
+    paths: ["ansible/**", ".github/workflows/ansible-checks.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ansible
+    env:
+      ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ansible/requirements-dev.txt
+      - name: Install Ansible, linters and collections
+        run: |
+          pip install -r requirements-dev.txt
+          ansible-galaxy collection install -r requirements.yml
+      - name: yamllint
+        run: yamllint .
+      # localhost inventory: the real one would call AWS, which these checks never do
+      - name: syntax-check
+        run: |
+          for p in playbooks/*.yml; do
+            ansible-playbook -i localhost, --syntax-check "$p"
+          done
+      - name: ansible-lint
+        run: ansible-lint

@@ -1,0 +1,41 @@
+---
+# Replaces infra/modules/network/files/nat-user-data.sh (which only ran at first boot).
+# Terraform also sets source_dest_check = false on the instance; both are needed.
+
+- name: Install iptables-services (loads saved rules at boot)
+  ansible.builtin.dnf:
+    name: iptables-services
+    state: present
+
+- name: Forward packets between interfaces
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/90-nat.conf
+    reload: true
+    state: present
+
+- name: Start iptables now and at boot
+  ansible.builtin.systemd_service:
+    name: iptables
+    state: started
+    enabled: true
+
+# The stock iptables-services rules end FORWARD with a REJECT, which would block NAT traffic
+- name: No REJECT rule in the FORWARD chain
+  ansible.builtin.iptables:
+    chain: FORWARD
+    jump: REJECT
+    reject_with: icmp-host-prohibited
+    state: absent
+  notify: Save iptables rules
+
+- name: Masquerade private traffic leaving the default interface
+  ansible.builtin.iptables:
+    table: nat
+    chain: POSTROUTING
+    out_interface: "{{ ansible_facts['default_ipv4']['interface'] }}"
+    source: "{{ nat_source_cidr }}"
+    jump: MASQUERADE
+    state: present
+  notify: Save iptables rules

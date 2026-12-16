@@ -18,3 +18,6 @@ infra/**/generated*
 infra/**/imports_now.tf
 # Local state of the bootstrap stack and the examples
 infra/**/.terraform.tfstate.lock.info
+# Ansible: local collections cache and retry files
+ansible/.ansible/
+*.retry

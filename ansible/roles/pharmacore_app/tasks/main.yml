@@ -1,0 +1,154 @@
+---
+# Replaces deploy/ship.sh + deploy/deploy.sh. Secrets never leave the instance: it reads them from
+# Parameter Store with its own IAM role, and every task that sees them has no_log.
+
+- name: App folder exists
+  ansible.builtin.file:
+    path: "{{ pharmacore_app_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Compose files and nginx config are in place
+  ansible.builtin.copy:
+    src: "{{ pharmacore_app_source_dir }}/{{ item }}"
+    dest: "{{ pharmacore_app_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ pharmacore_app_config_files }}"
+  notify: Restart proxy
+
+# ---------- Settings: SSM Parameter Store -> .env ----------
+- name: Read app settings from Parameter Store (on the instance, with its own role)
+  ansible.builtin.command:
+    argv:
+      - aws
+      - ssm
+      - get-parameters-by-path
+      - --region
+      - "{{ pharmacore_app_aws_region }}"
+      - --path
+      - "{{ pharmacore_app_ssm_prefix }}/"
+      - --recursive
+      - --with-decryption
+      - --query
+      - "Parameters[].{name: Name, value: Value}"
+      - --output
+      - json
+  register: pharmacore_app_params_raw
+  changed_when: false
+  check_mode: false # read-only, so it also runs during --check
+  no_log: true
+
+- name: Parse the settings
+  ansible.builtin.set_fact:
+    pharmacore_app_params: "{{ pharmacore_app_params_raw.stdout | from_json }}"
+  no_log: true
+
+- name: DATABASE_URL is set
+  ansible.builtin.assert:
+    that: "'DATABASE_URL' in (pharmacore_app_params | map(attribute='name') | map('basename') | list)"
+    fail_msg: "DATABASE_URL is missing from {{ pharmacore_app_ssm_prefix }}/"
+    quiet: true
+
+- name: Write .env (changed only when a setting changed)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ pharmacore_app_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+# Container logs go to CloudWatch Logs only when the CLOUDWATCH_LOGS setting is "true"
+- name: Choose the compose files
+  ansible.builtin.set_fact:
+    pharmacore_app_compose_files: >-
+      {{ ['docker-compose.prod.yml']
+         + (['docker-compose.cloudwatch.yml'] if pharmacore_app_cloudwatch else []) }}
+  vars:
+    pharmacore_app_cloudwatch: >-
+      {{ pharmacore_app_params | selectattr('name', 'match', '.*/CLOUDWATCH_LOGS$')
+         | map(attribute='value') | first | default('false') == 'true' }}
+
+# ---------- Image: ECR ----------
+- name: Look up the ECR repository URI
+  ansible.builtin.command:
+    argv:
+      - aws
+      - ecr
+      - describe-repositories
+      - --region
+      - "{{ pharmacore_app_aws_region }}"
+      - --repository-names
+      - "{{ pharmacore_app_ecr_repository }}"
+      - --query
+      - "repositories[0].repositoryUri"
+      - --output
+      - text
+  register: pharmacore_app_repo
+  changed_when: false
+  check_mode: false
+
+- name: Log Docker in to ECR
+  ansible.builtin.shell: |
+    set -o pipefail
+    aws ecr get-login-password --region {{ pharmacore_app_aws_region }} \
+      | docker login --username AWS --password-stdin {{ pharmacore_app_repo.stdout.split('/')[0] }}
+  args:
+    executable: /bin/bash
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+# ---------- Run ----------
+- name: Pull images and start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ pharmacore_app_dir }}"
+    files: "{{ pharmacore_app_compose_files }}"
+    pull: always
+    remove_orphans: true
+    state: present
+  environment:
+    API_IMAGE: "{{ pharmacore_app_repo.stdout }}:{{ pharmacore_app_image_tag }}"
+    AWS_REGION: "{{ pharmacore_app_aws_region }}"
+  register: pharmacore_app_compose
+
+- name: Flush handlers (restart the proxy now if its config changed)
+  ansible.builtin.meta: flush_handlers
+
+- name: Health check
+  when: not ansible_check_mode
+  block:
+    - name: Wait for the API to answer
+      ansible.builtin.uri:
+        url: "{{ pharmacore_app_health_url }}"
+        status_code: 200
+      register: pharmacore_app_health
+      until: pharmacore_app_health.status == 200
+      retries: "{{ pharmacore_app_health_retries }}"
+      delay: "{{ pharmacore_app_health_delay }}"
+
+  rescue:
+    - name: Show the last API log lines
+      ansible.builtin.command:
+        argv: [docker, compose, logs, --tail, "50", api]
+        chdir: "{{ pharmacore_app_dir }}"
+      environment:
+        API_IMAGE: "{{ pharmacore_app_repo.stdout }}:{{ pharmacore_app_image_tag }}"
+        AWS_REGION: "{{ pharmacore_app_aws_region }}"
+      register: pharmacore_app_logs
+      changed_when: false
+      failed_when: false
+
+    - name: Fail with the logs
+      ansible.builtin.fail:
+        msg: "API did not become healthy:\n{{ pharmacore_app_logs.stdout }}"
+
+- name: Remove unused images after an update
+  ansible.builtin.command: docker image prune -f
+  register: pharmacore_app_prune
+  when: pharmacore_app_compose is changed # noqa: no-handler
+  changed_when: "'Total reclaimed space: 0B' not in pharmacore_app_prune.stdout"

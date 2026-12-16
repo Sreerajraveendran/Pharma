@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: pharmacore
+  description: Base settings for every lab instance (swap, journald size)
+  license: MIT
+  min_ansible_version: "2.21"
+  platforms:
+    - name: Amazon Linux
+      versions:
+        - "2023"
+dependencies: []

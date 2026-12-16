@@ -1,0 +1,3 @@
+---
+# 1 GB of RAM is tight while xhtml2pdf renders invoices
+common_swap_size_mb: 2048

@@ -42,3 +42,8 @@ variable "app_instance_arn" {
 variable "db_arn" {
   type = string
 }
+
+variable "ansible_bucket_arn" {
+  description = "Scratch bucket the Ansible SSM connection moves files through"
+  type        = string
+}

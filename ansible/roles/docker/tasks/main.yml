@@ -1,0 +1,34 @@
+---
+# Replaces the Docker part of deploy/user-data.sh (which only ran at first boot)
+
+- name: Install Docker (and PyYAML, used by community.docker.docker_compose_v2)
+  ansible.builtin.dnf:
+    name:
+      - docker
+      - python3-pyyaml
+    state: present
+
+- name: Start Docker now and at boot
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Compose plugin folder exists
+  ansible.builtin.file:
+    path: "{{ docker_compose_plugin_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The checksum file is published next to each release binary; an existing file with the same
+# checksum is left alone, so this only downloads on a version change
+- name: Install the compose plugin {{ docker_compose_version }}
+  ansible.builtin.get_url:
+    url: "{{ docker_compose_url }}"
+    checksum: "sha256:{{ docker_compose_url }}.sha256"
+    dest: "{{ docker_compose_plugin_dir }}/docker-compose"
+    owner: root
+    group: root
+    mode: "0755"

@@ -1,0 +1,5 @@
+---
+# 0 = no swap file
+common_swap_size_mb: 0
+common_swap_file: /swapfile
+common_journald_max_use: 200M

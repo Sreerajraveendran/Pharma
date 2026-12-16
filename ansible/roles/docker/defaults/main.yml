@@ -1,0 +1,5 @@
+---
+docker_compose_version: v2.29.7
+docker_compose_plugin_dir: /usr/local/lib/docker/cli-plugins
+docker_compose_url: >-
+  https://github.com/docker/compose/releases/download/{{ docker_compose_version }}/docker-compose-linux-{{ ansible_facts['architecture'] }}

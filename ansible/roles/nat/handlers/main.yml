@@ -1,0 +1,4 @@
+---
+- name: Save iptables rules
+  ansible.builtin.shell: iptables-save > /etc/sysconfig/iptables
+  changed_when: true

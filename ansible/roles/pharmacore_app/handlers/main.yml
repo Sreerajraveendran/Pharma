@@ -1,0 +1,12 @@
+---
+# nginx reads its config only at start; compose does not notice a changed bind-mounted file
+- name: Restart proxy
+  community.docker.docker_compose_v2:
+    project_src: "{{ pharmacore_app_dir }}"
+    files: "{{ pharmacore_app_compose_files | default(['docker-compose.prod.yml']) }}"
+    services:
+      - proxy
+    state: restarted
+  environment:
+    API_IMAGE: "{{ pharmacore_app_repo.stdout }}:{{ pharmacore_app_image_tag }}"
+    AWS_REGION: "{{ pharmacore_app_aws_region }}"

@@ -86,6 +86,12 @@ module "edge" {
   origin_verify_parameter = "/${local.name}/lab/ORIGIN_VERIFY"
 }
 
+module "ansible_transfer" {
+  source = "../../../modules/ansible-transfer"
+
+  bucket_name = "${local.name}-ansible-${local.account_id}"
+}
+
 module "github_oidc" {
   source = "../../../modules/github-oidc"
 
@@ -102,6 +108,7 @@ module "github_oidc" {
   lab_instance_arns   = [module.app_server.instance_arn, module.network.nat_instance_arn]
   app_instance_arn    = module.app_server.instance_arn
   db_arn              = module.database.arn
+  ansible_bucket_arn  = module.ansible_transfer.bucket_arn
 }
 
 module "operations" {

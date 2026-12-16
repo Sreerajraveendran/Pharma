@@ -1,0 +1,4 @@
+---
+# Private traffic from this range is masqueraded to the internet (default VPC CIDR)
+nat_source_cidr: 172.31.0.0/16
+common_swap_size_mb: 0

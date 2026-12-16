@@ -1,0 +1,21 @@
+---
+# Full configuration of both lab instances. Safe to re-run: a second run should report changed=0.
+#   ansible-playbook playbooks/site.yml --check --diff     preview
+#   ansible-playbook playbooks/site.yml                    apply
+#   ansible-playbook playbooks/site.yml --limit role_nat   one group only
+
+# The NAT goes first: the app instance reaches dnf, ECR and Docker Hub through it
+- name: Configure the NAT instance
+  hosts: role_nat
+  become: true
+  roles:
+    - common
+    - nat
+
+- name: Configure the app instance
+  hosts: role_app
+  become: true
+  roles:
+    - common
+    - docker
+    - pharmacore_app

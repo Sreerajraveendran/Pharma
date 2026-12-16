@@ -81,6 +81,32 @@ resource "aws_iam_role_policy" "gha_deploy" {
         Action   = ["ssm:GetCommandInvocation", "ssm:DescribeInstanceInformation"]
         Resource = "*"
       },
+      # Ansible over Session Manager (deploy playbook): open/close sessions on the lab instances
+      {
+        Sid      = "AnsibleSsmSessions"
+        Effect   = "Allow"
+        Action   = "ssm:StartSession"
+        Resource = concat(var.lab_instance_arns, ["arn:aws:ssm:${var.region}:*:document/SSM-SessionManagerRunShell"])
+      },
+      {
+        Sid      = "AnsibleSsmSessionControl"
+        Effect   = "Allow"
+        Action   = ["ssm:TerminateSession", "ssm:ResumeSession"]
+        Resource = "arn:aws:ssm:${var.region}:*:session/*"
+      },
+      # ... and move each task's files through the scratch bucket
+      {
+        Sid      = "AnsibleTransferBucket"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket", "s3:GetBucketLocation"]
+        Resource = var.ansible_bucket_arn
+      },
+      {
+        Sid      = "AnsibleTransferObjects"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = "${var.ansible_bucket_arn}/*"
+      },
       {
         Sid      = "ReadAlb"
         Effect   = "Allow"

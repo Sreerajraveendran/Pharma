@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: pharmacore
+  description: Turns the instance into a NAT for the private subnets (ip_forward + MASQUERADE)
+  license: MIT
+  min_ansible_version: "2.21"
+  platforms:
+    - name: Amazon Linux
+      versions:
+        - "2023"
+dependencies: []

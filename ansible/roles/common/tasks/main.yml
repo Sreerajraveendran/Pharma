@@ -1,0 +1,53 @@
+---
+- name: Journald drop-in folder exists
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Limit the systemd journal size (8 GB disks)
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/90-size.conf
+    content: |
+      [Journal]
+      SystemMaxUse={{ common_journald_max_use }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart journald
+
+- name: Swap file
+  when: common_swap_size_mb | int > 0
+  block:
+    - name: Create the swap file
+      ansible.builtin.command: dd if=/dev/zero of={{ common_swap_file }} bs=1M count={{ common_swap_size_mb }}
+      args:
+        creates: "{{ common_swap_file }}"
+      register: common_swap_created
+
+    - name: Swap file is readable by root only
+      ansible.builtin.file:
+        path: "{{ common_swap_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Format the new swap file
+      ansible.builtin.command: mkswap {{ common_swap_file }}
+      when: common_swap_created is changed # noqa: no-handler
+      changed_when: true
+
+    - name: Turn swap on
+      ansible.builtin.command: swapon {{ common_swap_file }}
+      when: ansible_facts['swaptotal_mb'] | int == 0
+      changed_when: true
+
+    - name: Turn swap on at boot
+      ansible.posix.mount:
+        src: "{{ common_swap_file }}"
+        path: none
+        fstype: swap
+        opts: sw
+        state: present

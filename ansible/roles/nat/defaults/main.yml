@@ -1,0 +1,3 @@
+---
+# Traffic from this range leaving the default interface is rewritten to the NAT's own address
+nat_source_cidr: 172.31.0.0/16

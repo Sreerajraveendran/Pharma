@@ -1,0 +1,22 @@
+---
+# Dynamic inventory: asks AWS for the running lab instances on every run, so no instance IDs live
+# in git and a replaced instance is picked up automatically. Terraform sets the tags.
+#   ansible-inventory --graph   ->  role_app: pharmacore-api-private, role_nat: pharmacore-nat
+plugin: amazon.aws.aws_ec2
+regions:
+  - eu-north-1
+filters:
+  tag:Project: pharmacore
+  instance-state-name: running
+# Readable host names (and no instance IDs in CI logs); SSM still connects by instance ID
+hostnames:
+  - tag:Name
+compose:
+  ansible_host: instance_id
+  ansible_aws_ssm_instance_id: instance_id
+  # account ID, from arn:aws:iam::<account>:instance-profile/... (used for the SSM bucket name)
+  aws_account_id: iam_instance_profile.arn.split(':')[4]
+keyed_groups:
+  - key: ec2_tags.Role
+    prefix: role
+use_deprecated_tags: false

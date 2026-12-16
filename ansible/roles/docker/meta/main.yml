@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: pharmacore
+  description: Docker engine and the compose plugin
+  license: MIT
+  min_ansible_version: "2.21"
+  platforms:
+    - name: Amazon Linux
+      versions:
+        - "2023"
+dependencies: []

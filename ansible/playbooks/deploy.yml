@@ -1,0 +1,9 @@
+---
+# Deploy one API image to the app instance (used by CI and lab-control):
+#   ansible-playbook playbooks/deploy.yml -e pharmacore_app_image_tag=<git sha>
+#   ansible-playbook playbooks/deploy.yml                  (latest)
+- name: Deploy the API
+  hosts: role_app
+  become: true
+  roles:
+    - pharmacore_app
