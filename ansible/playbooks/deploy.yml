@@ -2,6 +2,19 @@
 # Deploy one API image to the app instance (used by CI and lab-control):
 #   ansible-playbook playbooks/deploy.yml -e pharmacore_app_image_tag=<git sha>
 #   ansible-playbook playbooks/deploy.yml                  (latest)
+# A play with no hosts is skipped and still exits 0, which would hide a deploy that never ran.
+- name: Check the app instance is in the inventory
+  hosts: localhost
+  gather_facts: false
+  vars:
+    ansible_connection: local # group_vars/all sets aws_ssm, which localhost cannot use
+  tasks:
+    - name: The inventory found a running app EC2
+      ansible.builtin.assert:
+        that: groups['role_app'] | default([]) | length > 0
+        fail_msg: No running app EC2 (group role_app is empty). Start the lab with Lab control first.
+        quiet: true
+
 - name: Deploy the API
   hosts: role_app
   become: true
