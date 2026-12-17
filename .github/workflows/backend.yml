@@ -1,14 +1,14 @@
 name: Backend
 
-# Tests the API on every change under backend/ or deploy/; on main it also builds the image,
-# pushes it to ECR and, if the lab is running, deploys it to EC2.
+# Tests the API on every change under backend/, deploy/ or ansible/; on main it also builds the image,
+# pushes it to ECR and, if the lab is running, deploys it to EC2 with Ansible (playbooks/deploy.yml).
 on:
   push:
     branches: [main]
     # deploy/cloudfront/ is applied by hand during setup (docs/aws-setup.md), not by this workflow
-    paths: ["backend/**", "deploy/**", "!deploy/cloudfront/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "deploy/**", "!deploy/cloudfront/**", "ansible/**", ".github/actions/setup-ansible/**", ".github/workflows/backend.yml"]
   pull_request:
-    paths: ["backend/**", "deploy/**", "!deploy/cloudfront/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "deploy/**", "!deploy/cloudfront/**", "ansible/**", ".github/actions/setup-ansible/**", ".github/workflows/backend.yml"]
   workflow_dispatch:
 
 permissions:
@@ -69,20 +69,28 @@ jobs:
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
       - name: Build and push the API image
-        id: image
         run: |
           REPO="${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}"
           # t3.micro is x86_64, the same as the runner, so no emulation is needed
           docker build --platform linux/amd64 -t "$REPO:$GITHUB_SHA" -t "$REPO:latest" backend
           docker push "$REPO:$GITHUB_SHA"
           docker push "$REPO:latest"
-          echo "repo=$REPO" >> "$GITHUB_OUTPUT"
-      - name: Deploy to EC2 (only if the lab is running)
+      - name: Is the lab running?
+        id: lab
         run: |
           STATE=$(aws ec2 describe-instances --instance-ids "${{ secrets.EC2_INSTANCE_ID }}" \
             --query 'Reservations[0].Instances[0].State.Name' --output text)
           if [ "$STATE" != "running" ]; then
             echo "::notice::EC2 is $STATE. Image $GITHUB_SHA is in ECR as :latest; lab-control start will deploy it."
-            exit 0
           fi
-          bash deploy/ship.sh "${{ secrets.EC2_INSTANCE_ID }}" "${{ steps.image.outputs.repo }}" "$GITHUB_SHA" "${{ vars.AWS_REGION }}"
+          echo "running=$([ "$STATE" = running ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-ansible
+        if: steps.lab.outputs.running == 'true'
+      # Over Session Manager: no SSH, no open ports. Secrets are read from SSM on the instance itself.
+      - name: Deploy to EC2 with Ansible
+        if: steps.lab.outputs.running == 'true'
+        working-directory: ansible
+        run: |
+          ansible-playbook playbooks/deploy.yml \
+            -e pharmacore_app_image_tag="$GITHUB_SHA" \
+            -e pharmacore_app_ecr_repository="${{ vars.ECR_REPOSITORY }}"

@@ -107,13 +107,28 @@ jobs:
           echo "Origin changed from $CURRENT to $DNS; waiting for CloudFront to deploy it..."
           aws cloudfront wait distribution-deployed --id "$CF_ID"
 
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      # Brings the instance up to the newest image, in case deploys ran while it was stopped
-      - name: Deploy the latest API image
+      # Ansible connects through Session Manager, which works only once the agent has checked in
+      - name: Wait for the SSM agent on the app EC2
         run: |
-          bash deploy/ship.sh "$EC2_ID" "${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}" latest "$AWS_REGION"
+          for _ in $(seq 1 30); do
+            PING=$(aws ssm describe-instance-information \
+              --filters "Key=InstanceIds,Values=$EC2_ID" \
+              --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null || true)
+            [ "$PING" = "Online" ] && { echo "SSM agent is online"; exit 0; }
+            sleep 10
+          done
+          echo "::error::SSM agent on the app EC2 is not online"; exit 1
+
+      - uses: ./.github/actions/setup-ansible
+
+      # Brings the instance up to the newest image, in case deploys ran while it was stopped.
+      # Ansible connects over Session Manager and the instance logs into ECR with its own role.
+      - name: Deploy the latest API image with Ansible
+        working-directory: ansible
+        run: |
+          ansible-playbook playbooks/deploy.yml \
+            -e pharmacore_app_image_tag=latest \
+            -e pharmacore_app_ecr_repository="${{ vars.ECR_REPOSITORY }}"
 
       - name: Smoke test through CloudFront
         if: steps.alb.outputs.dns != ''
