@@ -2,3 +2,5 @@
 profile: production
 exclude_paths:
   - .ansible/
+  # Docker Compose and nginx files copied to the server as-is, not Ansible content
+  - roles/pharmacore_app/files/

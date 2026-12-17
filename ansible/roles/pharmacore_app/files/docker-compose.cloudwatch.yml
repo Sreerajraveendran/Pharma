@@ -1,5 +1,5 @@
 # Optional override: sends container logs to CloudWatch Logs instead of local files.
-# deploy.sh adds it when /pharmacore/prod/CLOUDWATCH_LOGS is "true". The log groups and the
+# The pharmacore_app role adds it when /pharmacore/prod/CLOUDWATCH_LOGS is "true". The log groups and the
 # pharmacore-ec2 role's logs permissions must exist first, or the containers refuse to start.
 # `docker compose logs` keeps working thanks to Docker's local cache (dual logging).
 # !override replaces the json-file logging block instead of merging its options into this one.
@@ -8,7 +8,7 @@ services:
     logging: !override
       driver: awslogs
       options:
-        awslogs-region: ${AWS_REGION:?set by deploy.sh}
+        awslogs-region: ${AWS_REGION:?set by Ansible (roles/pharmacore_app)}
         awslogs-group: /pharmacore/api
         awslogs-create-group: "false"
         tag: "{{.Name}}"
@@ -20,7 +20,7 @@ services:
     logging: !override
       driver: awslogs
       options:
-        awslogs-region: ${AWS_REGION:?set by deploy.sh}
+        awslogs-region: ${AWS_REGION:?set by Ansible (roles/pharmacore_app)}
         awslogs-group: /pharmacore/proxy
         awslogs-create-group: "false"
         tag: "{{.Name}}"

@@ -30,7 +30,7 @@ resource "aws_iam_role_policy_attachment" "ec2_ecr" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
 }
 
-# deploy.sh reads <ssm_prefix>/* into the API's .env
+# Ansible (roles/pharmacore_app) reads <ssm_prefix>/* into the API's .env
 resource "aws_iam_role_policy" "ec2_app_params" {
   name = "app-params"
   role = aws_iam_role.ec2.name

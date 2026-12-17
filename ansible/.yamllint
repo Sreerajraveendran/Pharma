@@ -1,6 +1,9 @@
 ---
 # Rules compatible with ansible-lint
 extends: default
+# Docker Compose files copied to the server as-is (Compose syntax, not Ansible style)
+ignore: |
+  roles/pharmacore_app/files/
 rules:
   line-length:
     max: 160

@@ -34,11 +34,6 @@ variable "lab_instance_arns" {
   type        = list(string)
 }
 
-variable "app_instance_arn" {
-  description = "Instance the deploy workflow may run commands on"
-  type        = string
-}
-
 variable "db_arn" {
   type = string
 }

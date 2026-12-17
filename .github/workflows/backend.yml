@@ -1,14 +1,13 @@
 name: Backend
 
-# Tests the API on every change under backend/, deploy/ or ansible/; on main it also builds the image,
+# Tests the API on every change under backend/ or ansible/; on main it also builds the image,
 # pushes it to ECR and, if the lab is running, deploys it to EC2 with Ansible (playbooks/deploy.yml).
 on:
   push:
     branches: [main]
-    # deploy/cloudfront/ is applied by hand during setup (docs/aws-setup.md), not by this workflow
-    paths: ["backend/**", "deploy/**", "!deploy/cloudfront/**", "ansible/**", ".github/actions/setup-ansible/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "ansible/**", ".github/actions/setup-ansible/**", ".github/workflows/backend.yml"]
   pull_request:
-    paths: ["backend/**", "deploy/**", "!deploy/cloudfront/**", "ansible/**", ".github/actions/setup-ansible/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "ansible/**", ".github/actions/setup-ansible/**", ".github/workflows/backend.yml"]
   workflow_dispatch:
 
 permissions:

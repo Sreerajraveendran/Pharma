@@ -1,5 +1,5 @@
 ---
-# Replaces deploy/ship.sh + deploy/deploy.sh. Secrets never leave the instance: it reads them from
+# Deploys the API stack (nginx proxy + FastAPI). Secrets never leave the instance: it reads them from
 # Parameter Store with its own IAM role, and every task that sees them has no_log.
 
 - name: App folder exists
@@ -12,7 +12,7 @@
 
 - name: Compose files and nginx config are in place
   ansible.builtin.copy:
-    src: "{{ pharmacore_app_source_dir }}/{{ item }}"
+    src: "{{ item }}"
     dest: "{{ pharmacore_app_dir }}/{{ item }}"
     owner: root
     group: root

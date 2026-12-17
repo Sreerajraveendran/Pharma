@@ -19,7 +19,7 @@ ansible/
    ├─ common/                   journald size, swap (app only)
    ├─ nat/                      ip_forward + iptables MASQUERADE        (was nat-user-data.sh)
    ├─ docker/                   Docker + compose plugin                 (was deploy/user-data.sh)
-   └─ pharmacore_app/           .env from SSM, ECR login, compose up, health check (was ship.sh + deploy.sh)
+   └─ pharmacore_app/           .env from SSM, ECR login, compose up, health check (replaced deploy/ship.sh + deploy.sh)
 ```
 
 How it connects: **Session Manager**, not SSH. Files travel through the S3 bucket `pharmacore-ansible-<account>` (Terraform output `ansible_bucket`), and objects expire after 1 day. Secrets stay in SSM Parameter Store. The app EC2 reads them with its own role, and every task that touches them has `no_log`.

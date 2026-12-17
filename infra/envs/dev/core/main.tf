@@ -106,7 +106,6 @@ module "github_oidc" {
   distribution_arn    = module.edge.distribution_arn
   ecr_repository_arn  = module.registry.repository_arn
   lab_instance_arns   = [module.app_server.instance_arn, module.network.nat_instance_arn]
-  app_instance_arn    = module.app_server.instance_arn
   db_arn              = module.database.arn
   ansible_bucket_arn  = module.ansible_transfer.bucket_arn
 }

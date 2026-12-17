@@ -1,6 +1,7 @@
 #!/bin/bash
 # EC2 user data for Amazon Linux 2023 (t3.micro). Runs once on first boot: installs Docker and
-# the compose plugin and adds swap. The app files arrive later through deploy/ship.sh.
+# the compose plugin and adds swap. Ansible (ansible/playbooks/site.yml) then owns this setup
+# and deploys the app (ansible/playbooks/deploy.yml).
 set -euxo pipefail
 
 dnf install -y docker

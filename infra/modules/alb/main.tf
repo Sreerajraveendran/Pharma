@@ -23,7 +23,7 @@ resource "aws_lb_target_group" "api" {
   deregistration_delay = 10
 
   health_check {
-    path                = "/healthz" # answered by nginx itself (deploy/nginx-api.conf)
+    path                = "/healthz" # answered by nginx itself (ansible/roles/pharmacore_app/files/nginx-api.conf)
     matcher             = "200"
     interval            = 30
     timeout             = 5

@@ -8,7 +8,7 @@ x-logging: &logging
 
 services:
   api:
-    image: ${API_IMAGE:?set by deploy.sh}
+    image: ${API_IMAGE:?set by Ansible (roles/pharmacore_app)}
     restart: unless-stopped
     env_file: .env
     # Published on localhost only, for the deploy health check

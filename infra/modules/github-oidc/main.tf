@@ -72,14 +72,10 @@ resource "aws_iam_role_policy" "gha_deploy" {
         Action   = ["rds:DescribeDBInstances", "rds:StartDBInstance", "rds:StopDBInstance"]
         Resource = var.db_arn
       },
+      # lab-control waits for the SSM agent to be Online before Ansible connects
       {
         Effect   = "Allow"
-        Action   = "ssm:SendCommand"
-        Resource = [var.app_instance_arn, "arn:aws:ssm:${var.region}::document/AWS-RunShellScript"]
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["ssm:GetCommandInvocation", "ssm:DescribeInstanceInformation"]
+        Action   = "ssm:DescribeInstanceInformation"
         Resource = "*"
       },
       # Ansible over Session Manager (deploy playbook): open/close sessions on the lab instances
