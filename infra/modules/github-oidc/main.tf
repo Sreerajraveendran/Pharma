@@ -56,9 +56,10 @@ resource "aws_iam_role_policy" "gha_deploy" {
         Action   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage"]
         Resource = var.ecr_repository_arn
       },
+      # DescribeAvailabilityZones: the Ansible aws_ec2 inventory plugin calls it besides DescribeInstances
       {
         Effect   = "Allow"
-        Action   = ["ec2:DescribeInstances", "ec2:DescribeInstanceStatus"]
+        Action   = ["ec2:DescribeInstances", "ec2:DescribeInstanceStatus", "ec2:DescribeAvailabilityZones"]
         Resource = "*"
       },
       {
